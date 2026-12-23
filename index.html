@@ -29,15 +29,15 @@
 <script type="text/babel" data-presets="react">
 const {useState, useEffect, useRef, useCallback, useMemo} = React;
 
-const VERSION = "v5.4";
+const VERSION = "v5.5";
 const CLIENT_ID = "343869806932-59pi5fq8micnj2rrlagmcl6c9dvrad5l.apps.googleusercontent.com";
 const API_KEY = "AIzaSyAnX2AqSv_od3LYvT7n8WaCWL5T0WTmxZM";
 const SCOPES = "https://www.googleapis.com/auth/drive.file";
 const FILE_NAME = "finanzas_joan_familia.json";
 const BACKUP_NAME = "finanzas_joan_backup.json";
 
-const CAT_FAM = ["Supermercado","Vehiculo","Varios","Reparaciones casa","Hijos","Ocio familiar","Hipoteca","Suministros"];
-const CAT_PER = ["Ocio personal","Ropa","Gasto familiar","Gastos varios","Ahorro","Inversion"];
+const CAT_FAM = ["Supermercado","Vehiculo","Varios","Reparaciones casa","Hijos","Ocio familiar","Hipoteca","Suministros","Regalos"];
+const CAT_PER = ["Ocio personal","Ropa","Gasto familiar","Gastos varios","Ahorro","Inversion","Regalos"];
 const ING_FAM = ["Sueldo Joan","Aportacion Joan","Aportacion Silvia","Extras familiar"];
 const ING_PER = ["Sueldo Joan","Otros ingresos"];
 const MESES = ["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
