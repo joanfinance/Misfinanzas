@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Registro de compras USDC — Peer.xyz</title>
+<title>Registro USDC · DeFi</title>
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#FAF8F3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14171C" media="(prefers-color-scheme: dark)">
@@ -32,10 +32,16 @@
           y "usdc_bruto" en el JSON) — el campo Comisión pasa a ser de solo lectura cuando hay bruto. Aplicado
           igual en el pegado individual, la importación CSV (columna opcional "USDC bruto") y la importación
           JSON completa. El prompt para pedirle datos a Claude ya no pide un % de comisión, pide el bruto real.
+  v5.0 — Unificada con "Registro DeFi": una sola barra inferior (Resumen, Compras, Pools, Lending, Hold,
+          Ajustes). Resumen = dashboard DeFi (en dólares, verde azulado) con tarjeta de Compras USDC; la
+          pestaña Compras conserva el resumen y el historial (en euros, azul). DeFi: posiciones, movimientos,
+          beneficio/ROI/APR/IL/rango, gráfica Valor/Beneficio, importación por líneas, precios CoinGecko,
+          copia local + registro-defi.json en Drive (gana el "t" más reciente) y copia manual en JSON.
+          Sin alert/confirm/prompt: avisos en pantalla y confirmación en dos pulsaciones.
 -->
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Bricolage+Grotesque:wght@500;600;700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root{
     --paper:#FAF8F3;
@@ -291,34 +297,161 @@
     .computed{flex-direction:column;gap:6px;}
     .stat-value{font-size:17px;}
   }
+
+  /* ===== v5.0: unificación con Registro DeFi ===== */
+  [hidden]{display:none!important;}
+  :root{ --teal:#0E8A8C; --teal-soft:#E2F3F3; }
+  @media (prefers-color-scheme: dark){
+    :root{ --teal:#3FC7BC; --teal-soft:#10302F; }
+  }
+  .app{padding-bottom:calc(var(--nav-h) + 96px + env(safe-area-inset-bottom));}
+  .tab-panel{border:none;background:none;padding:0;border-radius:0;margin-bottom:0;}
+  .brand{display:flex;align-items:baseline;gap:8px;}
+  .ver{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--ink-soft);}
+  .top-actions{display:flex;align-items:center;gap:12px;}
+  .refresh{font-size:22px;line-height:1;color:var(--teal);}
+  .refresh.spin{animation:girar 1s linear infinite;}
+  @keyframes girar{to{transform:rotate(360deg);}}
+  .reconnect-banner{
+    display:block;width:calc(100% - 32px);max-width:608px;margin:0 auto 10px;padding:10px 14px;
+    border-radius:10px;border:1px solid var(--warn);background:var(--warn-soft);color:var(--warn);
+    font:600 13px 'Space Grotesk',sans-serif;text-align:left;cursor:pointer;
+  }
+  .price-status{max-width:640px;margin:0 auto 8px;padding:0 18px;font-size:11.5px;color:var(--ink-soft);}
+  .price-status.warn{color:var(--warn);}
+
+  .bottom-nav .nav-btn{font-size:10px;min-width:0;padding:0 2px;}
+  .bottom-nav .nav-btn svg{width:20px;height:20px;}
+  .nav-btn.active{color:var(--teal);}
+  .nav-btn[data-tab="compras"].active{color:var(--usdc);}
+  .fab{background:var(--teal);}
+  .fab.compras{background:var(--usdc);}
+
+  .toast{
+    position:fixed;left:50%;transform:translateX(-50%);
+    bottom:calc(var(--nav-h) + env(safe-area-inset-bottom) + 84px);
+    max-width:90%;background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:10px;
+    font:500 13px 'Space Grotesk',sans-serif;z-index:80;box-shadow:0 6px 20px rgba(0,0,0,.3);text-align:center;
+  }
+  .toast.error{background:var(--danger);color:#fff;}
+  .toast.ok{background:var(--teal);color:#fff;}
+  .toast.warn{background:var(--warn);color:#fff;}
+  .btn.armed{background:var(--danger)!important;color:#fff!important;border-color:var(--danger)!important;}
+  .btn-teal{background:var(--teal);color:#fff;}
+  .confirm-box{margin-top:12px;padding:12px;border-radius:10px;background:var(--danger-soft);color:var(--danger);font-size:13px;}
+  .confirm-box p{margin:0 0 4px;}
+  .muted{color:var(--ink-soft);font-size:12.5px;}
+  .center{text-align:center;}
+  .sep{height:1px;background:var(--line);margin:16px 0;}
+  .group-label{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);margin:18px 2px 8px;font-weight:600;}
+
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--paper-raised);}
+  .seg button{border:none;background:transparent;padding:7px 14px;font:600 12.5px 'Space Grotesk',sans-serif;color:var(--ink-soft);cursor:pointer;}
+  .seg button.on{background:var(--teal);color:#fff;}
+  .seg.blue button.on{background:var(--usdc);}
+  #comprasSeg{margin-bottom:14px;}
+
+  #panel-defi{display:none;position:fixed;inset:0;background:var(--paper);z-index:30;overflow-y:auto;}
+  #panel-defi.active{display:block;}
+  #panel-defi section{background:var(--paper-raised);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px;}
+
+  /* DeFi: tipografía y componentes */
+  .sec-defi, .sec-defi button, .sec-defi p{font-family:'Instrument Sans',sans-serif;}
+  .sec-defi input, .sec-defi select, .sec-defi textarea{font-family:'Instrument Sans',sans-serif;}
+  .sec-defi .btn{font-family:'Instrument Sans',sans-serif;}
+  .defi-title, .sec-defi .card-title, .sec-defi .hero-value, .sec-defi .dv, .sec-defi h2{font-family:'Bricolage Grotesque','Instrument Sans',sans-serif;}
+  .sec-defi .card-title{text-transform:none;letter-spacing:0;font-size:15px;color:var(--ink);}
+  .hero{padding:4px 2px 14px;}
+  .hero-label{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);margin:0;}
+  .hero-value{font-size:38px;font-weight:700;margin:2px 0;letter-spacing:-.01em;}
+  .hero-roi{font-size:14px;color:var(--ink-soft);margin:0;}
+  .pos{color:var(--ok);} .neg{color:var(--danger);} .blue{color:var(--usdc);}
+  .dgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;}
+  .dstat{background:var(--paper-raised);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0;}
+  .dl{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-soft);margin:0 0 4px;}
+  .dv{font-size:18px;font-weight:600;margin:0;overflow-wrap:anywhere;}
+  .chart-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;}
+  .chart-head .card-title{margin:0;}
+  .chart-box svg{display:block;width:100%;height:auto;}
+  .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0 12px;-webkit-overflow-scrolling:touch;}
+  .chip{
+    flex:0 0 auto;display:inline-flex;align-items:center;gap:7px;padding:8px 13px;
+    border:1px solid var(--line);border-radius:999px;background:var(--paper-raised);color:var(--ink);
+    font:600 13px 'Instrument Sans',sans-serif;cursor:pointer;white-space:nowrap;
+  }
+  .chip.on{background:var(--teal);border-color:var(--teal);color:#fff;}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--ink-soft);display:inline-block;flex-shrink:0;}
+  .dot.in{background:var(--ok);} .dot.out{background:var(--danger);}
+  .chip.on .dot{box-shadow:0 0 0 2px rgba(255,255,255,.7);}
+  .fgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .fgrid > div{min-width:0;}
+  .fgrid .full{grid-column:1/-1;}
+  .rng{margin-top:16px;}
+  .rhead{display:flex;align-items:center;gap:8px;font-size:13.5px;}
+  .rbar{position:relative;height:10px;border-radius:6px;background:var(--line);margin:14px 0 8px;}
+  .rband{position:absolute;top:0;bottom:0;background:var(--teal);opacity:.4;border-radius:6px;}
+  .rmark{position:absolute;top:-5px;width:4px;height:20px;border-radius:2px;background:var(--ok);transform:translateX(-2px);}
+  .rmark.out{background:var(--danger);}
+  .rlab{display:flex;justify-content:space-between;font-size:11.5px;color:var(--ink-soft);gap:6px;}
+  details.fold{background:var(--paper-raised);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;}
+  details.fold > summary{padding:14px 16px;font-weight:600;font-size:14px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;}
+  details.fold > summary::-webkit-details-marker{display:none;}
+  details.fold > summary::after{content:'▾';color:var(--ink-soft);transition:transform .15s;}
+  details.fold[open] > summary::after{transform:rotate(180deg);}
+  .fold-body{padding:0 16px 16px;}
+  .mrow{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;}
+  .mrow:last-child{border-bottom:none;}
+  .mrow .md{font-size:11.5px;color:var(--ink-soft);}
+  .mamt{font-weight:600;font-variant-numeric:tabular-nums;}
+  .catcard{
+    display:grid;grid-template-columns:1fr auto;gap:2px 12px;width:100%;text-align:left;
+    background:var(--paper-raised);border:1px solid var(--line);border-radius:12px;padding:13px 15px;margin-bottom:10px;
+    color:var(--ink);font:inherit;cursor:pointer;
+  }
+  .cat-name{font-weight:700;font-size:15px;font-family:'Bricolage Grotesque','Instrument Sans',sans-serif;}
+  .cat-n{grid-column:1;font-size:12px;color:var(--ink-soft);}
+  .cat-val{grid-column:2;grid-row:1;text-align:right;font-weight:600;font-variant-numeric:tabular-nums;}
+  .cat-ben{grid-column:2;grid-row:2;text-align:right;font-size:12.5px;font-variant-numeric:tabular-nums;}
+  .catcard.compras{border-left:3px solid var(--usdc);}
+  .catcard:not(.compras){border-left:3px solid var(--teal);}
 </style>
 </head>
 <body>
 <div class="app">
 
   <header class="topbar">
-    <div>
-      <p class="eyebrow">Peer.xyz · ZKP2P</p>
-      <h1>Registro de compras USDC</h1>
+    <div class="brand">
+      <h1>Registro USDC · DeFi</h1>
+      <span class="ver">v5.0</span>
     </div>
-    <div class="drive-wrap">
-      <span class="drive-dot" id="driveDot"></span>
-      <span id="driveText">Conectando…</span>
+    <div class="top-actions">
+      <button class="icon-btn refresh" id="refreshBtn" onclick="actualizarPrecios(true)" title="Actualizar precios" aria-label="Actualizar precios">↻</button>
+      <div class="drive-wrap">
+        <span class="drive-dot" id="driveDot"></span>
+        <span id="driveText">Conectando…</span>
+      </div>
     </div>
   </header>
 
+  <button class="reconnect-banner" id="reconnectBanner" hidden onclick="conectarDrive()">Google Drive no conectado · toca aquí para reconectar</button>
+  <p class="price-status" id="priceStatus" hidden></p>
+
   <main>
 
-    <!-- ===== RESUMEN ===== -->
-    <section id="tab-resumen" class="tab-panel active" style="border:none;background:none;padding:0;">
+    <!-- ===== RESUMEN (dashboard DeFi) ===== -->
+    <section id="tab-resumen" class="tab-panel active sec-defi">
+      <div id="res-body"></div>
+    </section>
 
-      <div id="driveConnectCard" class="card" style="display:none;">
-        <p class="card-title">Google Drive</p>
-        <p style="font-size:13px;color:var(--ink-soft);margin:0 0 12px;">Necesitas conectar tu cuenta de Google para guardar y ver tus compras.</p>
-        <button class="btn btn-primary btn-block" onclick="conectarDrive()">Conectar con Google Drive</button>
+    <!-- ===== COMPRAS USDC ===== -->
+    <section id="tab-compras" class="tab-panel">
+      <div class="seg blue" id="comprasSeg">
+        <button class="on" data-w="resumen" onclick="comprasSub('resumen')">Resumen</button>
+        <button data-w="historial" onclick="comprasSub('historial')">Historial</button>
       </div>
 
-      <div id="dashEmpty" class="card" style="display:none;">
+      <div id="compras-resumen">
+        <div id="dashEmpty" class="card" style="display:none;">
         <div class="empty-dash">
           <div class="big">🪙</div>
           Todavía no hay compras registradas.<br>Usa el botón + para añadir la primera.
@@ -365,15 +498,14 @@
           <p class="card-title">Últimas compras</p>
           <div class="mini-list" id="dashMiniList"></div>
           <div class="actions-row" style="justify-content:flex-start;margin-top:10px;">
-            <button class="link-btn" onclick="cambiarTab('historial')">Ver historial completo →</button>
+            <button class="link-btn" onclick="comprasSub('historial')">Ver historial completo →</button>
           </div>
         </div>
       </div>
-    </section>
+      </div>
 
-    <!-- ===== HISTORIAL ===== -->
-    <section id="tab-historial" class="tab-panel" style="border:none;background:none;padding:0;">
-      <div class="card">
+      <div id="compras-historial" hidden>
+        <div class="card">
         <div class="filters-row">
           <div>
             <label for="filtroPlataforma">Plataforma</label>
@@ -404,16 +536,41 @@
           </table>
         </div>
       </div>
+      </div>
     </section>
 
+    <!-- ===== POOLS / LENDING / HOLD (se rellenan por JS) ===== -->
+    <section id="tab-pools" class="tab-panel sec-defi"></section>
+    <section id="tab-lending" class="tab-panel sec-defi"></section>
+    <section id="tab-hold" class="tab-panel sec-defi"></section>
+
     <!-- ===== AJUSTES ===== -->
-    <section id="tab-ajustes" class="tab-panel" style="border:none;background:none;padding:0;">
+    <section id="tab-ajustes" class="tab-panel">
 
       <div class="card">
         <p class="card-title">Google Drive</p>
         <p style="font-size:13px;margin:2px 0 12px;" id="ajustesDriveText">—</p>
         <button class="btn btn-ghost btn-sm" onclick="conectarDrive()">Reconectar</button>
       </div>
+
+      <details class="fold sec-defi">
+        <summary>Datos y Drive · DeFi</summary>
+        <div class="fold-body">
+          <p class="muted" id="defiSyncText">Sin sincronizar todavía.</p>
+          <div class="actions-row" style="justify-content:flex-start;margin-top:8px;">
+            <button class="btn btn-ghost btn-sm" onclick="syncDefi(true)">Sincronizar ahora</button>
+          </div>
+          <div class="sep"></div>
+          <label for="bk-ta">Copia de seguridad (JSON)</label>
+          <textarea id="bk-ta" placeholder="Pulsa «Generar copia» y guarda el texto, o pega aquí una copia para restaurarla."></textarea>
+          <div class="actions-row" style="justify-content:flex-start;">
+            <button class="btn btn-ghost btn-sm" onclick="dfGenerarCopia()">Generar copia</button>
+            <button class="btn btn-danger btn-sm" onclick="dp(this,'restaurar')">Restaurar</button>
+          </div>
+        </div>
+      </details>
+
+      <p class="group-label">Compras USDC</p>
 
       <div class="card">
         <p class="card-title">Comisión esperada</p>
@@ -439,34 +596,53 @@
         <p class="card-title">Importar JSON completo</p>
         <p style="font-size:12.5px;color:var(--ink-soft);margin:0 0 12px;">
           Sube un archivo con el formato {"compras":[...], "fxCache":{...}, "ajustes":{...}} — o directamente un
-          array de compras (fecha/importe/moneda/plataforma/usdc_bruto/usdc_neto/hash/estado/notas), como el
-          que genera Claude. Si trae "usdc_bruto", la comisión se calcula sola a partir de bruto y neto — nunca
-          se asume un %. <b>Esto reemplaza todo el registro actual</b>, se pide confirmación antes.
+          array de compras (fecha/importe/moneda/plataforma/usdc_bruto/usdc_neto/hash/estado/notas). Si trae
+          "usdc_bruto", la comisión se calcula sola a partir de bruto y neto. <b>Reemplaza todo el registro de
+          compras</b>; se pide confirmación antes.
         </p>
         <label class="btn btn-danger btn-sm" id="importJsonLabel" style="cursor:pointer;">
           Importar JSON (sustituye todo)
           <input type="file" id="importJsonInput" accept=".json" style="display:none;" onchange="importarJSONCompleto(event)">
         </label>
+        <div id="jsonConfirm" class="confirm-box" hidden>
+          <p id="jsonConfirmText"></p>
+          <div class="actions-row" style="justify-content:flex-start;">
+            <button class="btn btn-danger btn-sm" onclick="confirmarImportJson()">Sí, reemplazar todo</button>
+            <button class="btn btn-ghost btn-sm" onclick="cancelarImportJson()">Cancelar</button>
+          </div>
+        </div>
       </div>
 
       <div class="card">
         <p class="card-title">Sobre esta app</p>
-        <p class="version-line">Registro de compras USDC · v4.3</p>
+        <p class="version-line">Registro USDC · DeFi · v5.0</p>
       </div>
     </section>
 
   </main>
 
-  <button class="fab" id="fabBtn" onclick="abrirNueva()">+</button>
+  <button class="fab" id="fabBtn" onclick="fabClick()">+</button>
 
   <nav class="bottom-nav">
     <button class="nav-btn active" data-tab="resumen" onclick="cambiarTab('resumen')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5a1 1 0 0 0 1 1H9v-6h6v6h2.5a1 1 0 0 0 1-1V10"/></svg>
       Resumen
     </button>
-    <button class="nav-btn" data-tab="historial" onclick="cambiarTab('historial')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
-      Historial
+    <button class="nav-btn" data-tab="compras" onclick="cambiarTab('compras')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/></svg>
+      Compras
+    </button>
+    <button class="nav-btn" data-tab="pools" onclick="cambiarTab('pools')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.2 6 10.5A6 6 0 0 1 6 13.5C6 9.2 12 3 12 3Z"/></svg>
+      Pools
+    </button>
+    <button class="nav-btn" data-tab="lending" onclick="cambiarTab('lending')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/></svg>
+      Lending
+    </button>
+    <button class="nav-btn" data-tab="hold" onclick="cambiarTab('hold')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+      Hold
     </button>
     <button class="nav-btn" data-tab="ajustes" onclick="cambiarTab('ajustes')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M4.6 15A1.7 1.7 0 0 1 3 12a1.7 1.7 0 0 1 1.6-3 1.7 1.7 0 0 0 1.55-1A1.7 1.7 0 0 0 5.8 5.5 1.7 1.7 0 0 1 8.2 3a1.7 1.7 0 0 1 1 1.55A1.7 1.7 0 0 0 12 5a1.7 1.7 0 0 0 1.55-1A1.7 1.7 0 0 1 16 3a1.7 1.7 0 0 1 1 2.5 1.7 1.7 0 0 0-.35 1.9A1.7 1.7 0 0 0 18 8a1.7 1.7 0 0 1 2 1.6 1.7 1.7 0 0 1-1 1.55A1.7 1.7 0 0 0 18 12a1.7 1.7 0 0 0 1 1.85A1.7 1.7 0 0 1 20 15a1.7 1.7 0 0 1-2.5 1 1.7 1.7 0 0 0-1.9.35A1.7 1.7 0 0 0 15 18a1.7 1.7 0 0 1-1.6 2 1.7 1.7 0 0 1-1.55-1A1.7 1.7 0 0 0 10 18a1.7 1.7 0 0 0-1 .35A1.7 1.7 0 0 1 6.5 20a1.7 1.7 0 0 1-1-2.5 1.7 1.7 0 0 0-.35-1.9A1.7 1.7 0 0 0 4.6 15Z"/></svg>
@@ -493,6 +669,7 @@
           <button class="btn btn-ghost btn-sm" onclick="copiarPrompt()">Copiar prompt para pedirlo</button>
         </div>
         <p class="fx-note" id="extractMsg"></p>
+        <textarea id="promptFallback" hidden readonly></textarea>
       </section>
 
       <section>
@@ -557,11 +734,46 @@
       </section>
 
       <div class="actions-row" id="deleteRow" style="display:none;justify-content:flex-start;">
-        <button class="btn btn-danger btn-sm" onclick="borrarDesdeEdicion()">Eliminar esta compra</button>
+        <button class="btn btn-danger btn-sm" onclick="dp(this,'delCompra')">Eliminar esta compra</button>
       </div>
 
     </div>
   </div>
+
+  <!-- ===== PANEL NUEVA POSICIÓN DEFI ===== -->
+  <div id="panel-defi">
+    <div class="panel-header">
+      <button class="icon-btn" onclick="cerrarDefiAdd()" aria-label="Volver">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+      </button>
+      <h2 id="defiAddTitle" class="defi-title">Nueva posición</h2>
+    </div>
+    <div class="panel-body sec-defi">
+      <section>
+        <div id="defiKindRow" hidden style="margin-bottom:14px;">
+          <label>Tipo</label>
+          <div class="seg" id="defiKindSeg">
+            <button data-k="p" onclick="setDefiKind('p')">Pool</button>
+            <button data-k="l" onclick="setDefiKind('l')">Lending</button>
+            <button data-k="h" onclick="setDefiKind('h')">Hold</button>
+          </div>
+        </div>
+        <div>
+          <label for="df-name">Nombre</label>
+          <input type="text" id="df-name" placeholder="Ej. HYPE/USDC">
+        </div>
+        <div style="margin-top:12px;">
+          <label for="df-gas">Coste de crearlo (gas $)</label>
+          <input type="text" inputmode="decimal" id="df-gas" placeholder="0,00">
+        </div>
+        <div class="actions-row">
+          <button class="btn btn-teal" onclick="crearPosicion()">Crear</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
 
 </div>
 
@@ -584,16 +796,77 @@ function fmt(n, dec){
   return Number(n).toLocaleString('es-ES',{minimumFractionDigits:dec,maximumFractionDigits:dec});
 }
 
+/* ---------- Utilidades comunes ---------- */
+
+const $ = id => document.getElementById(id);
+let curTab = 'resumen';
+
+let toastT = null;
+function toast(msg, kind){
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast ' + (kind && kind !== 'info' ? kind : '');
+  t.hidden = false;
+  clearTimeout(toastT);
+  toastT = setTimeout(()=>{ t.hidden = true; }, kind === 'error' ? 5500 : 3200);
+}
+
+// Confirmación en dos pulsaciones (sustituye a confirm()).
+function dosPulsaciones(btn, accion){
+  if(btn.dataset.armed === '1'){
+    clearTimeout(btn._t);
+    btn.dataset.armed = '';
+    btn.textContent = btn.dataset.orig;
+    btn.classList.remove('armed');
+    accion();
+    return;
+  }
+  btn.dataset.armed = '1';
+  btn.dataset.orig = btn.textContent;
+  btn.textContent = '¿Seguro? Pulsa otra vez';
+  btn.classList.add('armed');
+  btn._t = setTimeout(()=>{
+    btn.dataset.armed = '';
+    btn.textContent = btn.dataset.orig;
+    btn.classList.remove('armed');
+  }, 3000);
+}
+const ACC = {
+  delMov: id => dfDelMov(id),
+  delPos: id => dfDelPos(id),
+  restaurar: () => dfRestaurar(),
+  delCompra: () => borrarDesdeEdicion()
+};
+function dp(btn, name, arg){ dosPulsaciones(btn, () => ACC[name](arg)); }
+
 /* ---------- Navegación por pestañas ---------- */
 
 function cambiarTab(tab){
-  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
-  document.getElementById('tab-'+tab).classList.add('active');
-  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
+  curTab = tab;
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.toggle('active', p.id === 'tab-'+tab));
+  document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active', b.dataset.tab === tab));
+  actualizarFab();
+  window.scrollTo(0,0);
+}
+
+function actualizarFab(){
+  const f = $('fabBtn');
+  f.hidden = (curTab === 'ajustes');
+  f.classList.toggle('compras', curTab === 'compras');
+  f.disabled = (curTab === 'compras' && !driveConnected);
+}
+
+function fabClick(){
+  if(curTab === 'compras') abrirNueva(); else abrirDefiAdd();
+}
+
+function comprasSub(w){
+  ['resumen','historial'].forEach(x => { $('compras-'+x).hidden = (x !== w); });
+  document.querySelectorAll('#comprasSeg button').forEach(b => b.classList.toggle('on', b.dataset.w === w));
 }
 
 function abrirNueva(){
-  if(!driveConnected){ alert('Conecta con Google Drive antes de añadir una compra.'); return; }
+  if(!driveConnected){ toast('Conecta con Google Drive antes de añadir una compra.','warn'); return; }
   editingId = null;
   limpiarFormulario();
   document.getElementById('panelTitulo').textContent = 'Nueva compra';
@@ -607,6 +880,8 @@ function cerrarNueva(){
 
 /* ---------- Google Drive sync ---------- */
 
+let driveTried = false;
+
 function setDriveIndicator(state, text){
   const dot = document.getElementById('driveDot');
   dot.className = 'drive-dot ' + state;
@@ -615,12 +890,12 @@ function setDriveIndicator(state, text){
 }
 
 function actualizarBloqueoUI(){
-  document.getElementById('fabBtn').disabled = !driveConnected;
   document.getElementById('importLabel').style.pointerEvents = driveConnected ? 'auto' : 'none';
   document.getElementById('importLabel').style.opacity = driveConnected ? '1' : '.5';
   document.getElementById('importJsonLabel').style.pointerEvents = driveConnected ? 'auto' : 'none';
   document.getElementById('importJsonLabel').style.opacity = driveConnected ? '1' : '.5';
-  document.getElementById('driveConnectCard').style.display = driveConnected ? 'none' : 'block';
+  $('reconnectBanner').hidden = driveConnected || !driveTried;
+  actualizarFab();
 }
 
 function initGoogleAuth(){
@@ -632,15 +907,18 @@ function initGoogleAuth(){
     client_id: CLIENT_ID,
     scope: DRIVE_SCOPE,
     callback: async (resp) => {
+      driveTried = true;
       if(resp && resp.access_token){
         accessToken = resp.access_token;
         driveConnected = true;
+        try{ localStorage.setItem('drive-ok','1'); }catch(e){}
         actualizarBloqueoUI();
         setDriveIndicator('loading', 'Cargando…');
         await cargarDeDrive();
         render();
         renderDashboard();
         actualizarTiposCambio();
+        await syncDefi();
         setDriveIndicator('connected', 'Conectado');
       } else {
         driveConnected = false;
@@ -649,6 +927,7 @@ function initGoogleAuth(){
       }
     },
     error_callback: () => {
+      driveTried = true;
       driveConnected = false;
       actualizarBloqueoUI();
       setDriveIndicator('disconnected', 'Desconectado');
@@ -659,23 +938,37 @@ function initGoogleAuth(){
 
 function conectarDrive(){
   if(!tokenClient){ initGoogleAuth(); return; }
-  tokenClient.requestAccessToken({prompt:'consent'});
+  let yaConcedido = false;
+  try{ yaConcedido = localStorage.getItem('drive-ok') === '1'; }catch(e){}
+  tokenClient.requestAccessToken({prompt: yaConcedido ? '' : 'consent'});
+}
+
+function sesionCaducada(){
+  if(!driveConnected) return;
+  driveConnected = false;
+  accessToken = null;
+  driveTried = true;
+  actualizarBloqueoUI();
+  setDriveIndicator('disconnected', 'Sesión caducada');
 }
 
 async function driveFetch(url, options={}){
   options.headers = Object.assign({}, options.headers, {Authorization: 'Bearer ' + accessToken});
-  return fetch(url, options);
+  const res = await fetch(url, options);
+  if(res.status === 401) sesionCaducada();
+  return res;
 }
 
-async function buscarArchivoDrive(){
-  const q = encodeURIComponent(`name='${DRIVE_FILENAME}' and trashed=false`);
+async function buscarArchivoDrive(nombre = DRIVE_FILENAME){
+  const q = encodeURIComponent(`name='${nombre}' and trashed=false`);
   const res = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&spaces=drive&fields=files(id,name)`);
+  if(!res.ok) throw new Error('Drive ' + res.status);
   const data = await res.json();
   return (data.files && data.files.length>0) ? data.files[0].id : null;
 }
 
-async function crearArchivoDrive(contenidoObj){
-  const metadata = {name: DRIVE_FILENAME, mimeType: 'application/json'};
+async function crearArchivoDrive(contenidoObj, nombre = DRIVE_FILENAME){
+  const metadata = {name: nombre, mimeType: 'application/json'};
   const boundary = '-------314159265358979323846';
   const delimiter = "\r\n--" + boundary + "\r\n";
   const closeDelim = "\r\n--" + boundary + "--";
@@ -686,16 +979,18 @@ async function crearArchivoDrive(contenidoObj){
     headers: {'Content-Type': 'multipart/related; boundary=' + boundary},
     body
   });
+  if(!res.ok) throw new Error('Drive ' + res.status);
   const data = await res.json();
   return data.id;
 }
 
 async function actualizarArchivoDrive(fileId, contenidoObj){
-  await driveFetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`, {
+  const res = await driveFetch(`https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`, {
     method:'PATCH',
     headers: {'Content-Type':'application/json'},
     body: JSON.stringify(contenidoObj)
   });
+  if(!res.ok) throw new Error('Drive ' + res.status);
 }
 
 async function cargarDeDrive(){
@@ -733,7 +1028,7 @@ async function guardarEnDrive(){
     }
   }catch(e){
     console.error('Error guardando en Drive', e);
-    alert('No se ha podido guardar en Google Drive. Comprueba la conexión y vuelve a intentarlo.');
+    toast('No se ha podido guardar en Google Drive. Comprueba la conexión y vuelve a intentarlo.','error');
   }
 }
 
@@ -803,7 +1098,7 @@ Notas:
   navigator.clipboard.writeText(plantilla).then(()=>{
     document.getElementById('extractMsg').textContent = 'Prompt copiado al portapapeles.';
   }).catch(()=>{
-    prompt('Copia este texto manualmente:', plantilla);
+    const fb = $('promptFallback'); fb.value = plantilla; fb.hidden = false; fb.focus(); fb.select();
   });
 }
 
@@ -871,7 +1166,7 @@ function limpiarFiltros(){
 }
 
 async function guardarCompra(){
-  if(!driveConnected){ alert('Conecta con Google Drive antes de guardar.'); return; }
+  if(!driveConnected){ toast('Conecta con Google Drive antes de guardar.','warn'); return; }
   const fecha = document.getElementById('f-fecha').value;
   const importe = parseFloat(document.getElementById('f-importe').value);
   const moneda = document.getElementById('f-moneda').value;
@@ -884,7 +1179,7 @@ async function guardarCompra(){
   const notas = document.getElementById('f-notas').value.trim();
 
   if(!fecha || !importe || !usdc){
-    alert('Rellena al menos fecha, importe y USDC recibidos.');
+    toast('Rellena al menos fecha, importe y USDC recibidos.','warn');
     return;
   }
 
@@ -932,8 +1227,7 @@ function editarCompra(id){
 }
 
 async function borrarCompra(id){
-  if(!driveConnected){ alert('Conecta con Google Drive antes de modificar el registro.'); return; }
-  if(!confirm('¿Eliminar esta compra del registro?')) return;
+  if(!driveConnected){ toast('Conecta con Google Drive antes de modificar el registro.','warn'); return; }
   compras = compras.filter(c=>c.id!==id);
   await guardarEnDrive();
   render();
@@ -1201,7 +1495,7 @@ async function actualizarTiposCambio(){
 /* ---------- CSV ---------- */
 
 function exportarCSV(){
-  if(compras.length===0){ alert('No hay compras para exportar.'); return; }
+  if(compras.length===0){ toast('No hay compras para exportar.','warn'); return; }
   const headers = ['Fecha','Importe','Moneda','Plataforma','USDC bruto','USDC recibidos','Comision %','Valor USDC','Estado','Hash','Notas'];
   const rows = compras.map(c => [
     c.fecha, c.importe, c.moneda, c.plataforma, c.bruto ?? '', c.usdc, c.comision ?? '', (c.importe/c.usdc).toFixed(4), c.estado||'Completa', c.hash, (c.notas||'').replace(/,/g,';')
@@ -1217,12 +1511,12 @@ function exportarCSV(){
 }
 
 async function importarCSV(event){
-  if(!driveConnected){ alert('Conecta con Google Drive antes de importar.'); event.target.value=''; return; }
+  if(!driveConnected){ toast('Conecta con Google Drive antes de importar.','warn'); event.target.value=''; return; }
   const file = event.target.files[0];
   if(!file) return;
   const text = await file.text();
   const lines = text.split('\n').map(l=>l.trim()).filter(Boolean);
-  if(lines.length < 2){ alert('El CSV no tiene filas de datos.'); return; }
+  if(lines.length < 2){ toast('El CSV no tiene filas de datos.','warn'); return; }
   const headers = lines[0].split(',').map(h=>h.trim().toLowerCase());
   let importadas = 0;
   for(let i=1;i<lines.length;i++){
@@ -1263,11 +1557,13 @@ async function importarCSV(event){
   renderDashboard();
   actualizarTiposCambio();
   event.target.value = '';
-  alert(`Importadas ${importadas} compra(s).`);
+  toast(`Importadas ${importadas} compra(s).`,'ok');
 }
 
+let jsonPendiente = null;
+
 async function importarJSONCompleto(event){
-  if(!driveConnected){ alert('Conecta con Google Drive antes de importar.'); event.target.value=''; return; }
+  if(!driveConnected){ toast('Conecta con Google Drive antes de importar.','warn'); event.target.value=''; return; }
   const file = event.target.files[0];
   if(!file) return;
   let datos;
@@ -1275,35 +1571,48 @@ async function importarJSONCompleto(event){
     const text = await file.text();
     datos = JSON.parse(text);
   }catch(e){
-    alert('Ese archivo no es un JSON válido. Revisa que no se hayan corrompido las comillas al editarlo (por ejemplo si se editó en Google Docs).');
+    toast('Ese archivo no es un JSON válido. Revisa que no se hayan corrompido las comillas al editarlo.','error');
     event.target.value = '';
     return;
   }
 
   // Acepta tanto {compras:[...], fxCache:{...}, ajustes:{...}} como un array simple de compras.
-  let listaCompras, nuevaFxCache = null, nuevosAjustes = null;
+  let lista, fx = null, aj = null;
   if(Array.isArray(datos)){
-    listaCompras = datos;
+    lista = datos;
   } else if(datos && Array.isArray(datos.compras)){
-    listaCompras = datos.compras;
-    nuevaFxCache = datos.fxCache || null;
-    nuevosAjustes = datos.ajustes || null;
+    lista = datos.compras;
+    fx = datos.fxCache || null;
+    aj = datos.ajustes || null;
   } else {
-    alert('No reconozco el formato de ese JSON. Debe ser un array de compras, o un objeto con una clave "compras".');
+    toast('No reconozco el formato de ese JSON. Debe ser un array de compras, o un objeto con una clave "compras".','error');
+    event.target.value = '';
+    return;
+  }
+  if(lista.length === 0){
+    toast('El archivo no contiene ninguna compra.','warn');
     event.target.value = '';
     return;
   }
 
-  if(listaCompras.length === 0){
-    alert('El archivo no contiene ninguna compra.');
-    event.target.value = '';
-    return;
-  }
+  jsonPendiente = {lista, fx, aj};
+  $('jsonConfirmText').textContent = `Esto reemplaza por completo tu registro de compras actual (${compras.length}) por las ${lista.length} de este archivo.`;
+  $('jsonConfirm').hidden = false;
+  event.target.value = '';
+}
 
-  const confirmado = confirm(`Esto va a REEMPLAZAR por completo tu registro actual (${compras.length} compra(s)) por las ${listaCompras.length} de este archivo. ¿Seguro que quieres continuar?`);
-  if(!confirmado){ event.target.value = ''; return; }
+function cancelarImportJson(){
+  jsonPendiente = null;
+  $('jsonConfirm').hidden = true;
+}
 
-  compras = listaCompras.map((item, i) => {
+async function confirmarImportJson(){
+  if(!jsonPendiente) return;
+  const {lista, fx, aj} = jsonPendiente;
+  jsonPendiente = null;
+  $('jsonConfirm').hidden = true;
+
+  compras = lista.map((item, i) => {
     const usdcNeto = item.usdc !== undefined ? item.usdc : item.usdc_neto;
     const bruto = item.bruto !== undefined ? item.bruto : item.usdc_bruto;
     let comision;
@@ -1327,24 +1636,781 @@ async function importarJSONCompleto(event){
     };
   });
 
-  if(nuevaFxCache) fxCache = nuevaFxCache;
-  if(nuevosAjustes && nuevosAjustes.comisionEsperada !== undefined){
-    document.getElementById('comisionEsperada').value = nuevosAjustes.comisionEsperada;
+  if(fx) fxCache = fx;
+  if(aj && aj.comisionEsperada !== undefined){
+    document.getElementById('comisionEsperada').value = aj.comisionEsperada;
   }
 
   await guardarEnDrive();
   render();
   renderDashboard();
   actualizarTiposCambio();
-  event.target.value = '';
-  alert(`Registro reemplazado: ahora tienes ${compras.length} compra(s).`);
+  toast(`Registro reemplazado: ahora tienes ${compras.length} compra(s).`,'ok');
+}
+
+/* =====================================================================
+   DEFI — Pools / Lending / Hold
+   Estado: {t, pos:[], mov:[]} · localStorage como copia de trabajo
+   y registro-defi.json en Drive (gana la copia con "t" más reciente)
+   ===================================================================== */
+
+const DEFI_FILE = 'registro-defi.json';
+const DEFI_LS = 'registro-defi-v1';
+
+let defi = {t:0, pos:[], mov:[]};
+let driveFileIdDefi = null;
+let defiTimer = null;
+let defiAddKind = 'p';
+const sel = {p:null, l:null, h:null};
+const metric = {r:'valor', p:'valor', l:'valor', h:'valor'};
+
+const KIND_TAB = {p:'pools', l:'lending', h:'hold'};
+const TAB_KIND = {pools:'p', lending:'l', hold:'h'};
+const KIND_NAME = {p:'Pools', l:'Lending', h:'Hold'};
+const KIND_ONE = {p:'Pool', l:'Lending', h:'Hold'};
+const KIND_ICON = {p:'💧', l:'🏦', h:'🔒'};
+const TIPOS = {
+  p:{aporte:'Aporte', retirada:'Retirada', fees:'Fees cobradas', gas:'Gas', valor:'Valor actual'},
+  l:{aporte:'Depósito', retirada:'Retirada', fees:'Intereses cobrados', gas:'Gas', valor:'Valor actual'},
+  h:{aporte:'Compra', retirada:'Venta', gas:'Gas', valor:'Valor actual'}
+};
+
+const kindOf = p => p.k || 'p';
+function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+function hoy(){
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function horaAhora(){
+  const d = new Date();
+  return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+}
+function esc(s){
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function parseNum(s){
+  if(typeof s === 'number') return isFinite(s) ? s : NaN;
+  s = String(s ?? '').trim().replace(/\s/g,'').replace(/[$€]/g,'');
+  if(!s) return NaN;
+  if(s.includes(',') && s.includes('.')) s = s.replace(/\./g,'').replace(',','.');
+  else if(s.includes(',')) s = s.replace(',','.');
+  const n = Number(s);
+  return isFinite(n) ? n : NaN;
+}
+function usd(n, sign){
+  if(n === null || n === undefined || isNaN(n)) return '—';
+  const a = '$' + fmt(Math.abs(n), 2);
+  return (n < 0 ? '-' : (sign && n > 0 ? '+' : '')) + a;
+}
+function pctS(n, d, sign){
+  if(n === null || n === undefined || isNaN(n)) return '—';
+  return (sign && n > 0 ? '+' : '') + fmt(n, d) + '%';
+}
+function fmtP(v){
+  const n = Number(v);
+  return n.toLocaleString('es-ES', {maximumFractionDigits: Math.abs(n) < 1 ? 6 : 4});
+}
+const cls = n => (n === null || n === undefined || isNaN(n) || n === 0) ? '' : (n > 0 ? 'pos' : 'neg');
+
+/* ---------- Persistencia local + Drive ---------- */
+
+function defiLoadLocal(){
+  try{
+    const s = localStorage.getItem(DEFI_LS);
+    if(s){
+      const o = JSON.parse(s);
+      if(o && Array.isArray(o.pos) && Array.isArray(o.mov)) defi = o;
+    }
+  }catch(e){}
+}
+function defiSaveLocal(){
+  try{ localStorage.setItem(DEFI_LS, JSON.stringify(defi)); }catch(e){}
+}
+function touch(){
+  defi.t = Date.now();
+  defiSaveLocal();
+  clearTimeout(defiTimer);
+  defiTimer = setTimeout(pushDefi, 1500);
+}
+function setDefiSync(txt){ const el = $('defiSyncText'); if(el) el.textContent = txt; }
+
+async function pushDefi(){
+  if(!driveConnected){ setDefiSync('Cambios guardados en este dispositivo. Pendientes de subir a Drive (sin conexión).'); return; }
+  try{
+    if(!driveFileIdDefi) driveFileIdDefi = await buscarArchivoDrive(DEFI_FILE);
+    if(driveFileIdDefi) await actualizarArchivoDrive(driveFileIdDefi, defi);
+    else driveFileIdDefi = await crearArchivoDrive(defi, DEFI_FILE);
+    setDefiSync('Guardado en Drive · ' + horaAhora());
+  }catch(e){
+    console.error('Error guardando DeFi en Drive', e);
+    setDefiSync('No se pudo guardar en Drive. La copia local está a salvo.');
+    if(driveConnected) toast('No se pudo guardar en Drive. Queda la copia local.','error');
+  }
+}
+
+async function syncDefi(manual){
+  if(!driveConnected){ if(manual) toast('Conecta con Google Drive primero.','warn'); return; }
+  try{
+    driveFileIdDefi = await buscarArchivoDrive(DEFI_FILE);
+    if(driveFileIdDefi){
+      const res = await driveFetch(`https://www.googleapis.com/drive/v3/files/${driveFileIdDefi}?alt=media`);
+      if(!res.ok) throw new Error('Drive ' + res.status);
+      const remoto = await res.json();
+      if(remoto && Array.isArray(remoto.pos) && Array.isArray(remoto.mov)){
+        const tr = remoto.t || 0, tl = defi.t || 0;
+        if(tr > tl){
+          defi = remoto; defiSaveLocal(); renderDefiAll();
+          setDefiSync('Datos DeFi cargados desde Drive · ' + horaAhora());
+        } else if(tr < tl){
+          await pushDefi();
+        } else {
+          setDefiSync('DeFi sincronizado · ' + horaAhora());
+        }
+      } else {
+        await pushDefi();
+      }
+    } else if(defi.t > 0 || defi.pos.length || defi.mov.length){
+      await pushDefi();
+    } else {
+      setDefiSync('Todavía no hay datos DeFi que sincronizar.');
+    }
+    if(manual) toast('DeFi sincronizado.','ok');
+  }catch(e){
+    console.error('Error sincronizando DeFi', e);
+    setDefiSync('No se pudo sincronizar con Drive.');
+    if(manual) toast('No se pudo sincronizar con Drive.','error');
+  }
+}
+
+/* ---------- Cálculos ---------- */
+
+function capitalDias(ms){
+  const ev = ms.filter(m => m.type === 'aporte' || m.type === 'retirada')
+               .slice().sort((a,b) => a.date.localeCompare(b.date));
+  if(!ev.length) return 0;
+  const DAY = 86400000;
+  let cap = 0, days = 0, prev = Date.parse(ev[0].date);
+  ev.forEach(m => {
+    const t = Date.parse(m.date);
+    days += Math.max(cap,0) * ((t - prev) / DAY);
+    prev = t;
+    cap += (m.type === 'aporte' ? 1 : -1) * (+m.amt || 0);
+  });
+  const now = Date.parse(hoy());
+  if(now > prev) days += Math.max(cap,0) * ((now - prev) / DAY);
+  return days;
+}
+
+function calcPos(p){
+  const ms = defi.mov.filter(m => m.pool === p.id);
+  let ap = 0, re = 0, fe = 0, ga = 0, lastV = null, lastD = '';
+  ms.forEach(m => {
+    const a = +m.amt || 0;
+    if(m.type === 'aporte') ap += a;
+    else if(m.type === 'retirada') re += a;
+    else if(m.type === 'fees') fe += a;
+    else if(m.type === 'gas') ga += a;
+    else if(m.type === 'valor' && m.date >= lastD){ lastD = m.date; lastV = a; }
+  });
+  const k = kindOf(p);
+  const valor = lastV !== null ? lastV : ap - re;
+  const pend = k === 'h' ? 0 : (+p.pend || 0);
+  const benef = valor + re + fe + pend - ap - ga;
+  const capDays = capitalDias(ms);
+  const il = (k === 'p' && p.hodl !== null && p.hodl !== undefined && p.hodl !== '' && isFinite(+p.hodl)) ? valor - (+p.hodl) : null;
+  return {ap, re, fe, ga, valor, pend, benef, capDays, il};
+}
+
+function calcGroup(list){
+  const g = {ap:0, re:0, fe:0, ga:0, valor:0, pend:0, benef:0, capDays:0, il:null, n:list.length};
+  list.forEach(p => {
+    const c = calcPos(p);
+    g.ap += c.ap; g.re += c.re; g.fe += c.fe; g.ga += c.ga;
+    g.valor += c.valor; g.pend += c.pend; g.benef += c.benef; g.capDays += c.capDays;
+    if(c.il !== null) g.il = (g.il || 0) + c.il;
+  });
+  g.neto = g.ap - g.re;
+  g.roi = g.ap > 0 ? g.benef / g.ap : null;
+  g.apr = g.capDays > 0 ? (g.fe + g.pend) * 365 / g.capDays : null;
+  return g;
+}
+
+function calcSeries(list){
+  const ids = new Set(list.map(p => p.id));
+  const ms = defi.mov.filter(m => ids.has(m.pool) && m.date);
+  const dates = [...new Set(ms.map(m => m.date))].sort();
+  if(!dates.length) return [];
+  const pts = dates.map(d => {
+    let valor = 0, benef = 0;
+    list.forEach(p => {
+      let ap = 0, re = 0, fe = 0, ga = 0, lv = null, ld = '';
+      ms.forEach(m => {
+        if(m.pool !== p.id || m.date > d) return;
+        const a = +m.amt || 0;
+        if(m.type === 'aporte') ap += a;
+        else if(m.type === 'retirada') re += a;
+        else if(m.type === 'fees') fe += a;
+        else if(m.type === 'gas') ga += a;
+        else if(m.type === 'valor' && m.date >= ld){ ld = m.date; lv = a; }
+      });
+      const v = lv !== null ? lv : ap - re;
+      valor += v;
+      benef += v + re + fe - ap - ga;
+    });
+    return {date:d, valor, benef};
+  });
+  const g = calcGroup(list), h = hoy(), last = pts[pts.length-1];
+  if(last.date === h){ last.valor = g.valor; last.benef = g.benef; }
+  else pts.push({date:h, valor:g.valor, benef:g.benef});
+  return pts;
+}
+
+function rangeStatus(p){
+  const ok = v => v !== null && v !== undefined && v !== '' && isFinite(+v);
+  if(!ok(p.min) || !ok(p.max) || !ok(p.price)) return null;
+  return +p.price > +p.max ? 'above' : (+p.price < +p.min ? 'below' : 'in');
+}
+
+/* ---------- Gráfica SVG ---------- */
+
+function shortNum(n){
+  const a = Math.abs(n);
+  if(a >= 1000) return (n/1000).toFixed(a >= 10000 ? 0 : 1).replace('.',',') + 'k';
+  return fmt(n, a >= 100 ? 0 : 2);
+}
+
+function dfChart(boxId, pts, key){
+  const box = $(boxId);
+  const W = 320, H = 160, pl = 46, pr = 12, pt = 12, pb = 24;
+  if(!pts || pts.length < 2){
+    let grid = '';
+    [0,1,2].forEach(i => {
+      const y = pt + i * (H - pt - pb) / 2;
+      grid += `<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="1"/>`;
+    });
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfica vacía">${grid}
+      <text x="${W/2}" y="${H/2}" text-anchor="middle" font-size="12" fill="var(--ink-soft)">Aún no hay datos para dibujar la gráfica</text></svg>`;
+    return;
+  }
+  const xs = pts.map(p => Date.parse(p.date));
+  const ys = pts.map(p => p[key]);
+  const x0 = Math.min(...xs); let x1 = Math.max(...xs); if(x1 === x0) x1 = x0 + 1;
+  let y0 = Math.min(...ys), y1 = Math.max(...ys);
+  if(key === 'benef'){ y0 = Math.min(y0, 0); y1 = Math.max(y1, 0); }
+  if(y1 === y0) y1 = y0 + 1;
+  const padY = (y1 - y0) * 0.08; y0 -= padY; y1 += padY;
+  const X = t => pl + (t - x0) / (x1 - x0) * (W - pl - pr);
+  const Y = v => H - pb - (v - y0) / (y1 - y0) * (H - pt - pb);
+  const path = pts.map((p,i) => `${i ? 'L' : 'M'}${X(xs[i]).toFixed(1)} ${Y(ys[i]).toFixed(1)}`).join(' ');
+  const area = path + ` L${X(xs[xs.length-1]).toFixed(1)} ${H-pb} L${X(xs[0]).toFixed(1)} ${H-pb} Z`;
+  let grid = '';
+  [0,0.5,1].forEach(f => {
+    const v = y0 + f * (y1 - y0), y = Y(v);
+    grid += `<line x1="${pl}" x2="${W-pr}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--line)" stroke-width="1"/>
+      <text x="${pl-6}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="9" fill="var(--ink-soft)">${shortNum(v)}</text>`;
+  });
+  let zero = '';
+  if(key === 'benef' && y0 < 0 && y1 > 0){
+    zero = `<line x1="${pl}" x2="${W-pr}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" stroke="var(--ink-soft)" stroke-width="1" stroke-dasharray="3 3"/>`;
+  }
+  const lastX = X(xs[xs.length-1]).toFixed(1), lastY = Y(ys[ys.length-1]).toFixed(1);
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolución">
+    ${grid}${zero}
+    <path d="${area}" fill="var(--teal)" opacity=".12"/>
+    <path d="${path}" fill="none" stroke="var(--teal)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${lastX}" cy="${lastY}" r="3.5" fill="var(--teal)"/>
+    <text x="${pl}" y="${H-7}" font-size="9" fill="var(--ink-soft)">${fechaCorta(pts[0].date)}</text>
+    <text x="${W-pr}" y="${H-7}" text-anchor="end" font-size="9" fill="var(--ink-soft)">${fechaCorta(pts[pts.length-1].date)}</text>
+  </svg>`;
+}
+
+/* ---------- Render: bloques comunes ---------- */
+
+function statBox(label, val, c){
+  return `<div class="dstat"><p class="dl">${label}</p><p class="dv ${c || ''}">${val}</p></div>`;
+}
+
+function statsFor(k, g){
+  const base = [['Aportado neto', usd(g.neto)], ['Valor actual', usd(g.valor)]];
+  if(k === 'p') return base.concat([
+    ['Retirado', usd(g.re)], ['Gas y costes', usd(g.ga)],
+    ['Fees cobradas', usd(g.fe)], ['Fees pendientes', usd(g.pend)],
+    ['Impermanent loss', g.il === null ? '—' : usd(g.il, true), cls(g.il)],
+    ['APR de fees', g.apr === null ? '—' : pctS(g.apr*100, 1)]
+  ]);
+  if(k === 'l'){
+    const netos = g.fe + g.pend - g.ga;
+    return base.concat([
+      ['Retirado', usd(g.re)], ['Gas y costes', usd(g.ga)],
+      ['Intereses cobrados', usd(g.fe)], ['Intereses pendientes', usd(g.pend)],
+      ['Intereses netos', usd(netos, true), cls(netos)],
+      ['APR', g.apr === null ? '—' : pctS(g.apr*100, 1)]
+    ]);
+  }
+  return base.concat([['Vendido', usd(g.re)], ['Gas y costes', usd(g.ga)]]);
+}
+
+function segMetric(key){
+  const m = metric[key];
+  return `<div class="seg">
+    <button class="${m === 'valor' ? 'on' : ''}" onclick="dfMetric('${key}','valor')">Valor</button>
+    <button class="${m === 'benef' ? 'on' : ''}" onclick="dfMetric('${key}','benef')">Beneficio</button>
+  </div>`;
+}
+function dfMetric(key, m){
+  metric[key] = m;
+  if(key === 'r') renderResumen(); else renderSummary(key);
+}
+
+function heroHTML(label, g){
+  return `<div class="hero">
+    <p class="hero-label">${esc(label)}</p>
+    <p class="hero-value ${cls(g.benef)}">${usd(g.benef, true)}</p>
+    <p class="hero-roi">ROI ${g.roi === null ? '—' : pctS(g.roi*100, 2, true)}</p>
+  </div>`;
+}
+
+/* ---------- Render: Resumen (dashboard) ---------- */
+
+function renderResumen(){
+  const box = $('res-body');
+  if(!box) return;
+  const g = calcGroup(defi.pos);
+  let h = heroHTML('Beneficio total DeFi', g);
+  h += `<div class="dgrid">
+    ${statBox('Aportado neto', usd(g.neto))}
+    ${statBox('Valor actual', usd(g.valor))}
+    ${statBox('Retirado', usd(g.re))}
+    ${statBox('Gas y costes', usd(g.ga))}
+    ${statBox('Fees e intereses cobrados', usd(g.fe))}
+    ${statBox('Pendientes', usd(g.pend))}
+  </div>`;
+  h += `<div class="card">
+    <div class="chart-head"><p class="card-title">Evolución</p>${segMetric('r')}</div>
+    <div class="chart-box" id="chart-r"></div>
+  </div>`;
+  h += `<p class="group-label">Por categoría</p>`;
+  ['p','l','h'].forEach(k => {
+    const gg = calcGroup(defi.pos.filter(p => kindOf(p) === k));
+    h += `<button class="catcard" onclick="cambiarTab('${KIND_TAB[k]}')">
+      <span class="cat-name">${KIND_NAME[k]}</span>
+      <span class="cat-n">${gg.n} ${gg.n === 1 ? 'posición' : 'posiciones'}</span>
+      <span class="cat-val">${usd(gg.valor)}</span>
+      <span class="cat-ben ${cls(gg.benef)}">${usd(gg.benef, true)}</span>
+    </button>`;
+  });
+  const totE = compras.reduce((s,c) => s + (+c.importe || 0), 0);
+  const totU = compras.reduce((s,c) => s + (+c.usdc || 0), 0);
+  h += `<button class="catcard compras" onclick="cambiarTab('compras')">
+    <span class="cat-name">Compras USDC</span>
+    <span class="cat-n">${compras.length} ${compras.length === 1 ? 'compra' : 'compras'}</span>
+    <span class="cat-val">€${fmt(totE,2)}</span>
+    <span class="cat-ben blue">${fmt(totU,2)} USDC</span>
+  </button>`;
+  box.innerHTML = h;
+  dfChart('chart-r', calcSeries(defi.pos), metric.r);
+}
+
+/* ---------- Render: pestañas Pools / Lending / Hold ---------- */
+
+function buildSkeleton(){
+  ['p','l','h'].forEach(k => {
+    $('tab-' + KIND_TAB[k]).innerHTML = `
+      <div class="chips" id="chips-${k}"></div>
+      <div id="sum-${k}"></div>
+      <div id="ficha-${k}"></div>
+      <details class="fold"><summary>Añadir movimiento</summary><div class="fold-body" id="add-${k}"></div></details>
+      <details class="fold"><summary>Movimientos</summary><div class="fold-body" id="mov-${k}"></div></details>`;
+  });
+}
+
+function posOfKind(k){ return defi.pos.filter(p => kindOf(p) === k); }
+function posSel(k){ return posOfKind(k).filter(p => sel[k] === null || p.id === sel[k]); }
+
+function renderChips(k){
+  let h = `<button class="chip ${sel[k] === null ? 'on' : ''}" onclick="dfSel('${k}',null)">Todos</button>`;
+  posOfKind(k).forEach(p => {
+    let dot = '';
+    if(k === 'p'){
+      const st = rangeStatus(p);
+      dot = `<span class="dot ${st ? (st === 'in' ? 'in' : 'out') : ''}"></span>`;
+    }
+    h += `<button class="chip ${sel[k] === p.id ? 'on' : ''}" onclick="dfSel('${k}','${p.id}')">${dot}${esc(p.name)}</button>`;
+  });
+  $('chips-' + k).innerHTML = h;
+}
+
+function renderSummary(k){
+  const list = posSel(k);
+  const g = calcGroup(list);
+  const p1 = sel[k] ? list[0] : null;
+  const label = 'Beneficio · ' + (p1 ? p1.name : KIND_NAME[k]);
+  let h = heroHTML(label, g);
+  h += `<div class="dgrid">` + statsFor(k, g).map(s => statBox(s[0], s[1], s[2])).join('') + `</div>`;
+  h += `<div class="card">
+    <div class="chart-head"><p class="card-title">Evolución</p>${segMetric(k)}</div>
+    <div class="chart-box" id="chart-${k}"></div>
+  </div>`;
+  $('sum-' + k).innerHTML = h;
+  dfChart('chart-' + k, calcSeries(list), metric[k]);
+}
+
+function fld(p, field, label, type, full){
+  const v = p[field];
+  const val = (v === null || v === undefined) ? '' : v;
+  return `<div class="${full ? 'full' : ''}"><label>${label}</label>
+    <input type="text" ${type === 'num' ? 'inputmode="decimal"' : ''} value="${esc(val)}"
+      onchange="dfSetField('${p.id}','${field}',this.value,'${type}')"></div>`;
+}
+
+function rangeHTML(p){
+  const st = rangeStatus(p);
+  if(!st) return '<p class="muted">Indica rango mín/máx y precio actual para ver la barra de rango.</p>';
+  const mn = +p.min, mx = +p.max, pr = +p.price;
+  const span = Math.max(mx - mn, 1e-12);
+  const lo = mn - span * 0.5, hi = mx + span * 0.5;
+  const pos = v => Math.min(100, Math.max(0, (v - lo) / (hi - lo) * 100));
+  const label = st === 'in' ? 'En rango' : (st === 'above' ? 'Fuera por arriba' : 'Fuera por abajo');
+  return `<div class="rhead"><span class="dot ${st === 'in' ? 'in' : 'out'}"></span><b>${label}</b></div>
+    <div class="rbar"><div class="rband" style="left:${pos(mn)}%;width:${pos(mx) - pos(mn)}%"></div>
+      <div class="rmark ${st === 'in' ? '' : 'out'}" style="left:${pos(pr)}%"></div></div>
+    <div class="rlab"><span>mín ${fmtP(mn)}</span><span>actual ${fmtP(pr)}</span><span>máx ${fmtP(mx)}</span></div>`;
+}
+
+function renderFicha(k){
+  const box = $('ficha-' + k);
+  const list = posOfKind(k);
+  if(!list.length){
+    box.innerHTML = `<div class="card"><div class="empty-dash"><div class="big">${KIND_ICON[k]}</div>
+      Aún no tienes ${KIND_NAME[k].toLowerCase()}.<br>Pulsa + para crear el primero.</div></div>`;
+    return;
+  }
+  const p = list.find(x => x.id === sel[k]);
+  if(!p){
+    box.innerHTML = '<p class="muted center" style="margin:4px 0 14px;">Toca una posición arriba para ver y editar su ficha.</p>';
+    return;
+  }
+  let f = '';
+  if(k === 'p'){
+    f = fld(p,'name','Nombre','text',true) + fld(p,'dex','DEX','text') + fld(p,'net','Red','text') +
+        fld(p,'min','Rango mín','num') + fld(p,'max','Rango máx','num') +
+        fld(p,'price','Precio actual','num') + fld(p,'pend','Fees pendientes ($)','num') +
+        fld(p,'hodl','Valor HODL ($)','num') + fld(p,'cg','ID CoinGecko','text');
+  } else if(k === 'l'){
+    f = fld(p,'name','Nombre','text',true) + fld(p,'dex','Protocolo','text') + fld(p,'net','Red','text') +
+        fld(p,'pend','Intereses pendientes ($)','num',true);
+  } else {
+    f = fld(p,'name','Nombre','text',true) + fld(p,'dex','Plataforma','text') + fld(p,'net','Red','text') +
+        fld(p,'qty','Cantidad','num') + fld(p,'cg','ID CoinGecko','text');
+  }
+  let extra = '';
+  if(k === 'p') extra = `<div class="rng" id="rng-box">${rangeHTML(p)}</div>`;
+  if(k === 'h' && p.price) extra = `<p class="muted" style="margin:12px 0 0;">Último precio: $${fmtP(p.price)}</p>`;
+  box.innerHTML = `<div class="card"><p class="card-title">Ficha</p><div class="fgrid">${f}</div>${extra}</div>`;
+}
+
+function renderAddForm(k){
+  const box = $('add-' + k);
+  const list = posOfKind(k);
+  if(!list.length){ box.innerHTML = '<p class="muted">Primero crea una posición con el botón +.</p>'; return; }
+  const cur = sel[k] || list[0].id;
+  const opts = list.map(p => `<option value="${p.id}" ${p.id === cur ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  const tipos = Object.entries(TIPOS[k]).map(([v,l]) => `<option value="${v}">${l}</option>`).join('');
+  box.innerHTML = `<div class="fgrid">
+      <div class="full"><label>${KIND_ONE[k]}</label><select id="mv-pos-${k}">${opts}</select></div>
+      <div><label>Fecha</label><input type="date" id="mv-date-${k}" value="${hoy()}"></div>
+      <div><label>Tipo</label><select id="mv-type-${k}">${tipos}</select></div>
+      <div><label>Importe ($)</label><input type="text" inputmode="decimal" id="mv-amt-${k}" placeholder="0,00"></div>
+      <div><label>Nota</label><input type="text" id="mv-note-${k}"></div>
+    </div>
+    <div class="actions-row"><button class="btn btn-teal" onclick="dfAddMov('${k}')">Añadir movimiento</button></div>
+    <div class="sep"></div>
+    <label for="imp-${k}">Importar varios · una línea por movimiento: fecha;nombre;tipo;importe;nota</label>
+    <textarea id="imp-${k}" placeholder="2026-09-01;${esc(list[0].name)};${k === 'h' ? 'compra' : 'aporte'};500,00;primer aporte"></textarea>
+    <div class="actions-row"><button class="btn btn-ghost btn-sm" onclick="dfImport('${k}')">Importar líneas</button></div>
+    <p class="muted" id="impmsg-${k}"></p>`;
+}
+
+function renderMovs(k){
+  const box = $('mov-' + k);
+  const list = posSel(k);
+  const byId = {}; list.forEach(p => byId[p.id] = p);
+  const ms = defi.mov.filter(m => byId[m.pool]).sort((a,b) => b.date.localeCompare(a.date));
+  let h = '';
+  if(!ms.length) h = '<p class="muted">Todavía no hay movimientos.</p>';
+  ms.forEach(m => {
+    const etiqueta = TIPOS[k][m.type] || m.type;
+    const nombre = sel[k] ? '' : ' · ' + esc(byId[m.pool].name);
+    h += `<div class="mrow">
+      <div><span class="md">${fechaCorta(m.date)}</span> <b>${etiqueta}</b>${nombre}
+        ${m.note ? `<div class="muted">${esc(m.note)}</div>` : ''}</div>
+      <div class="mamt">${usd(m.amt)}</div>
+      <button class="btn btn-ghost btn-sm" onclick="dp(this,'delMov','${m.id}')">Borrar</button>
+    </div>`;
+  });
+  if(sel[k]){
+    h += `<div class="actions-row"><button class="btn btn-danger btn-sm" onclick="dp(this,'delPos','${sel[k]}')">Eliminar posición</button></div>`;
+  }
+  box.innerHTML = h;
+}
+
+function renderTab(k){
+  if(sel[k] && !defi.pos.some(p => p.id === sel[k])) sel[k] = null;
+  renderChips(k); renderSummary(k); renderFicha(k); renderAddForm(k); renderMovs(k);
+}
+function renderDefiAll(){
+  renderResumen();
+  ['p','l','h'].forEach(renderTab);
+}
+// Re-render sin tocar la ficha si el usuario está escribiendo en ella
+function renderDefiSoft(){
+  renderResumen();
+  ['p','l','h'].forEach(k => {
+    renderChips(k); renderSummary(k); renderMovs(k);
+    const a = document.activeElement;
+    if(!(a && a.closest && a.closest('#ficha-' + k))) renderFicha(k);
+  });
+}
+
+/* ---------- Acciones ---------- */
+
+function dfSel(k, id){
+  sel[k] = id;
+  renderTab(k);
+}
+
+function dfSetField(id, field, raw, type){
+  const p = defi.pos.find(x => x.id === id);
+  if(!p) return;
+  let v;
+  if(type === 'num'){
+    const n = parseNum(raw);
+    v = isNaN(n) ? null : n;
+    if(field === 'pend' && v === null) v = 0;
+  } else {
+    v = String(raw).trim();
+    if(field === 'cg') v = v.toLowerCase();
+  }
+  p[field] = v;
+  touch();
+  const k = kindOf(p);
+  renderSummary(k); renderChips(k); renderResumen();
+  if(k === 'p' && ['min','max','price'].includes(field)) $('rng-box').innerHTML = rangeHTML(p);
+  if(field === 'name'){ renderAddForm(k); renderMovs(k); }
+}
+
+function dfAddMov(k){
+  const pool = $('mv-pos-' + k).value;
+  const date = $('mv-date-' + k).value;
+  const type = $('mv-type-' + k).value;
+  const amt = parseNum($('mv-amt-' + k).value);
+  const note = $('mv-note-' + k).value.trim();
+  if(!pool || !date){ toast('Falta la posición o la fecha.','warn'); return; }
+  if(isNaN(amt)){ toast('El importe no es válido.','warn'); return; }
+  defi.mov.push({id:uid(), pool, date, type, amt, note});
+  touch();
+  $('mv-amt-' + k).value = ''; $('mv-note-' + k).value = '';
+  renderSummary(k); renderChips(k); renderMovs(k); renderResumen();
+  toast('Movimiento añadido.','ok');
+}
+
+function dfDelMov(id){
+  const m = defi.mov.find(x => x.id === id);
+  if(!m) return;
+  const p = defi.pos.find(x => x.id === m.pool);
+  defi.mov = defi.mov.filter(x => x.id !== id);
+  touch();
+  if(p){ const k = kindOf(p); renderSummary(k); renderChips(k); renderMovs(k); }
+  renderResumen();
+}
+
+function dfDelPos(id){
+  const p = defi.pos.find(x => x.id === id);
+  if(!p) return;
+  const k = kindOf(p);
+  defi.pos = defi.pos.filter(x => x.id !== id);
+  defi.mov = defi.mov.filter(x => x.pool !== id);
+  sel[k] = null;
+  touch();
+  renderTab(k); renderResumen();
+  toast('Posición eliminada.','ok');
+}
+
+/* Importar varias líneas: fecha;nombre;tipo;importe;nota */
+function normTipo(s, k){
+  s = String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+  const map = {aporte:'aporte', deposito:'aporte', compra:'aporte', retirada:'retirada', retiro:'retirada', venta:'retirada',
+    fees:'fees', fee:'fees', 'fees cobradas':'fees', intereses:'fees', interes:'fees', 'intereses cobrados':'fees',
+    gas:'gas', valor:'valor', 'valor actual':'valor'};
+  const t = map[s];
+  return (t && (t in TIPOS[k])) ? t : null;
+}
+function fechaOK(y, mo, d){
+  const dt = new Date(Date.UTC(y, mo-1, d));
+  if(dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo-1 || dt.getUTCDate() !== d) return null;
+  return y + '-' + String(mo).padStart(2,'0') + '-' + String(d).padStart(2,'0');
+}
+function normFecha(s){
+  s = String(s).trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if(m) return fechaOK(+m[1], +m[2], +m[3]);
+  m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+  if(m){ let y = +m[3]; if(y < 100) y += 2000; return fechaOK(y, +m[2], +m[1]); }
+  return null;
+}
+
+function dfImport(k){
+  const ta = $('imp-' + k), msg = $('impmsg-' + k);
+  const lines = ta.value.split(/\r?\n/);
+  const keep = [], err = [];
+  let ok = 0;
+  lines.forEach(line => {
+    if(!line.trim()) return;
+    const c = line.split(/;|\t/).map(s => s.trim());
+    if(c.length < 4){ keep.push(line); err.push('faltan campos'); return; }
+    const date = normFecha(c[0]);
+    const pos = posOfKind(k).find(p => p.name.trim().toLowerCase() === c[1].toLowerCase());
+    const type = normTipo(c[2], k);
+    const amt = parseNum(c[3]);
+    const note = c.slice(4).join(' ').trim();
+    if(!date || !pos || !type || isNaN(amt)){
+      keep.push(line);
+      err.push(!date ? 'fecha' : (!pos ? 'posición «' + c[1] + '»' : (!type ? 'tipo' : 'importe')));
+      return;
+    }
+    defi.mov.push({id:uid(), pool:pos.id, date, type, amt, note});
+    ok++;
+  });
+  ta.value = keep.join('\n');
+  if(ok){ touch(); renderSummary(k); renderChips(k); renderMovs(k); renderResumen(); }
+  msg.textContent = `${ok} importada(s)` +
+    (keep.length ? ` · ${keep.length} con error (${[...new Set(err)].join(', ')}) — se han dejado en el cuadro` : '');
+  if(!ok && !keep.length) msg.textContent = 'No hay líneas que importar.';
+}
+
+/* ---------- Alta de posiciones (botón +) ---------- */
+
+function setDefiKind(k){
+  defiAddKind = k;
+  document.querySelectorAll('#defiKindSeg button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+  $('defiAddTitle').textContent = 'Nueva posición · ' + KIND_ONE[k];
+}
+function abrirDefiAdd(){
+  const desdeResumen = !TAB_KIND[curTab];
+  $('defiKindRow').hidden = !desdeResumen;
+  setDefiKind(TAB_KIND[curTab] || 'p');
+  $('df-name').value = ''; $('df-gas').value = '';
+  $('panel-defi').classList.add('active');
+}
+function cerrarDefiAdd(){ $('panel-defi').classList.remove('active'); }
+
+function crearPosicion(){
+  const name = $('df-name').value.trim();
+  if(!name){ toast('Ponle un nombre.','warn'); return; }
+  const k = defiAddKind;
+  if(posOfKind(k).some(p => p.name.trim().toLowerCase() === name.toLowerCase())){
+    toast('Ya existe una posición con ese nombre.','warn'); return;
+  }
+  const gas = parseNum($('df-gas').value);
+  const p = {id:uid(), name, dex:'', net:'', min:null, max:null, price:null, pend:0, hodl:null, cg:'', qty:null};
+  if(k !== 'p') p.k = k;
+  defi.pos.push(p);
+  if(!isNaN(gas) && gas > 0) defi.mov.push({id:uid(), pool:p.id, date:hoy(), type:'gas', amt:gas, note:'Creación'});
+  touch();
+  cerrarDefiAdd();
+  sel[k] = p.id;
+  renderDefiAll();
+  cambiarTab(KIND_TAB[k]);
+  toast('Posición creada.','ok');
+}
+
+/* ---------- Precios (CoinGecko) ---------- */
+
+function setPrice(txt, kind){
+  const el = $('priceStatus');
+  el.textContent = txt;
+  el.className = 'price-status ' + (kind || '');
+  el.hidden = !txt;
+}
+
+async function actualizarPrecios(manual){
+  const ids = [...new Set(defi.pos.filter(p => kindOf(p) !== 'l' && p.cg).map(p => p.cg))];
+  if(!ids.length){
+    if(manual) toast('No hay IDs de CoinGecko en tus pools ni holds.','warn');
+    return;
+  }
+  const btn = $('refreshBtn');
+  btn.classList.add('spin');
+  if(manual) setPrice('Actualizando precios…');
+  try{
+    const r = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=' + encodeURIComponent(ids.join(',')) + '&vs_currencies=usd');
+    if(r.status === 429){
+      setPrice('CoinGecko está limitando las peticiones. Prueba de nuevo en un minuto.', 'warn');
+      return;
+    }
+    if(!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+    const day = hoy();
+    let n = 0; const faltan = [];
+    defi.pos.forEach(p => {
+      if(!p.cg || kindOf(p) === 'l') return;
+      const v = data[p.cg] && data[p.cg].usd;
+      if(typeof v !== 'number'){ faltan.push(p.cg); return; }
+      p.price = v; n++;
+      if(kindOf(p) === 'h' && +p.qty > 0){
+        const val = +(p.qty * v).toFixed(2);
+        const m = defi.mov.find(x => x.pool === p.id && x.type === 'valor' && x.date === day && x.note === 'Auto');
+        if(m) m.amt = val;
+        else defi.mov.push({id:uid(), pool:p.id, date:day, type:'valor', amt:val, note:'Auto'});
+      }
+    });
+    if(n){ touch(); renderDefiSoft(); }
+    setPrice('Precios actualizados · ' + horaAhora() + (faltan.length ? ' · sin dato: ' + faltan.join(', ') : ''), faltan.length ? 'warn' : '');
+  }catch(e){
+    console.error(e);
+    setPrice('No se pudieron actualizar los precios (sin conexión o CoinGecko no responde).', 'warn');
+  }finally{
+    btn.classList.remove('spin');
+  }
+}
+
+/* ---------- Copia de seguridad manual ---------- */
+
+function dfGenerarCopia(){
+  $('bk-ta').value = JSON.stringify(defi);
+  toast('Copia generada: cópiala del cuadro.','ok');
+}
+function dfRestaurar(){
+  let o;
+  try{ o = JSON.parse($('bk-ta').value); }catch(e){ toast('El texto no es un JSON válido.','error'); return; }
+  const pos = o && (o.pos || o.posiciones || o.positions || o.pools);
+  const mov = o && (o.mov || o.movs || o.movimientos || o.moves || o.movements);
+  if(!Array.isArray(pos) || !Array.isArray(mov)){ toast('No reconozco el formato de la copia.','error'); return; }
+  defi = {t: Date.now(), pos, mov};
+  Object.keys(sel).forEach(k => sel[k] = null);
+  defiSaveLocal();
+  touch();
+  renderDefiAll();
+  toast(`Restauradas ${pos.length} posiciones y ${mov.length} movimientos.`,'ok');
 }
 
 /* ---------- Init ---------- */
+
+// El resumen DeFi incluye una tarjeta con las compras: se refresca cuando cambia el dashboard de compras.
+const _renderDashboardCompras = renderDashboard;
+renderDashboard = function(){
+  _renderDashboardCompras();
+  try{ renderResumen(); }catch(e){ console.error(e); }
+};
+
+defiLoadLocal();
+buildSkeleton();
 render();
 renderDashboard();
+renderDefiAll();
 actualizarBloqueoUI();
 initGoogleAuth();
+actualizarPrecios(false);
 ['f-importe','f-usdc','f-bruto','f-comision'].forEach(id=>{
   document.getElementById(id).addEventListener('input', recalcComputed);
 });
