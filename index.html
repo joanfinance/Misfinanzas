@@ -29,7 +29,7 @@
 <script type="text/babel" data-presets="react">
 const {useState, useEffect, useRef, useCallback, useMemo} = React;
 
-const VERSION = "v5.6";
+const VERSION = "v5.8";
 const CLIENT_ID = "343869806932-59pi5fq8micnj2rrlagmcl6c9dvrad5l.apps.googleusercontent.com";
 const API_KEY = "AIzaSyAnX2AqSv_od3LYvT7n8WaCWL5T0WTmxZM";
 const SCOPES = "https://www.googleapis.com/auth/drive.file";
@@ -431,7 +431,7 @@ function Presupuestos({presupuestos, gastosMes, onSave}) {
   const [editando, setEditando] = useState(false);
   const [vals, setVals] = useState({});
   useEffect(() => { if (editando) setVals(Object.assign({}, presupuestos)); }, [editando, presupuestos]);
-  const todas = [...CAT_FAM, ...CAT_PER];
+  const todas = [...CAT_FAM];
   const alertas = todas.filter(cat => { const p=presupuestos[cat]; const g=gastosMes[cat]||0; return p && g>=p*0.8; });
 
   if (editando) return (
@@ -905,7 +905,7 @@ function App() {
     const movsMes = movs.filter(mv => { const d=new Date(mv.fecha); return d.getFullYear()===y&&d.getMonth()===m; });
     const sum = (list,bl,ti) => list.filter(mv=>mv.bloque===bl&&mv.tipo===ti).reduce((a,mv)=>a+mv.importe,0);
     const byCat = (list,bl) => { const mp={}; list.filter(mv=>mv.bloque===bl&&mv.tipo==="gasto").forEach(mv=>{mp[mv.categoria]=(mp[mv.categoria]||0)+mv.importe;}); return Object.entries(mp).sort((a,b)=>b[1]-a[1]); };
-    const gm = {}; movsMes.filter(mv=>mv.tipo==="gasto").forEach(mv=>{gm[mv.categoria]=(gm[mv.categoria]||0)+mv.importe;});
+    const gm = {}; movsMes.filter(mv=>mv.tipo==="gasto"&&mv.bloque==="familiar").forEach(mv=>{gm[mv.categoria]=(gm[mv.categoria]||0)+mv.importe;});
     const fI=sum(movsMes,"familiar","ingreso"), fG=sum(movsMes,"familiar","gasto");
     const pI=sum(movsMes,"personal","ingreso"), pG=sum(movsMes,"personal","gasto");
     const pends = (data.recurrentes||[]).filter(r=>{
@@ -925,7 +925,7 @@ function App() {
 
   const alertasPres = useMemo(() => {
     const pres = data.presupuestos||{};
-    return Object.entries(pres).filter(([cat,lim])=>(gastosMes[cat]||0)>lim).map(([cat,lim])=>({cat,lim,gasto:gastosMes[cat]||0}));
+    return Object.entries(pres).filter(([cat,lim])=>CAT_FAM.includes(cat)&&(gastosMes[cat]||0)>lim).map(([cat,lim])=>({cat,lim,gasto:gastosMes[cat]||0}));
   }, [data.presupuestos, gastosMes]);
 
   const prevMes = () => setMes(p=>p.m===0?{y:p.y-1,m:11}:{y:p.y,m:p.m-1});
