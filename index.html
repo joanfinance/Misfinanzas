@@ -29,7 +29,7 @@
 <script type="text/babel" data-presets="react">
 const {useState, useEffect, useRef, useCallback, useMemo} = React;
 
-const VERSION = "v5.5";
+const VERSION = "v5.6";
 const CLIENT_ID = "343869806932-59pi5fq8micnj2rrlagmcl6c9dvrad5l.apps.googleusercontent.com";
 const API_KEY = "AIzaSyAnX2AqSv_od3LYvT7n8WaCWL5T0WTmxZM";
 const SCOPES = "https://www.googleapis.com/auth/drive.file";
@@ -50,6 +50,7 @@ const C = {
 };
 
 const fmt = n => new Intl.NumberFormat("es-ES",{style:"currency",currency:"EUR"}).format(n||0);
+const pendienteAdelanto = m => Math.max(0, (m.importe||0) - (m.adelanto?.cobros||[]).reduce((a,c)=>a+c.importe,0));
 const today = () => new Date().toISOString().split("T")[0];
 const nowYM = () => { const d = new Date(); return {y:d.getFullYear(), m:d.getMonth()}; };
 const toFloat = s => parseFloat(String(s).replace(",","."))||0;
@@ -229,6 +230,55 @@ function BarChart({data, color}) {
     </div>
   );
 }
+function AdelantoField({pagadoPor, reparto, onChange}) {
+  const btn = activo => ({padding:"10px",borderRadius:10,border:`2px solid ${activo?C.yellow:C.border}`,background:activo?C.yellow+"22":"transparent",color:activo?C.yellow:C.muted,fontWeight:700,cursor:"pointer",fontSize:12});
+  return (
+    <div style={{display:"flex",flexDirection:"column",gap:8}}>
+      <label style={{color:C.muted,fontSize:12,fontWeight:600,letterSpacing:1}}>¿QUIÉN LO PAGÓ?</label>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+        <button onClick={()=>onChange("pagadoPor","comun")} style={btn(pagadoPor==="comun")}>🏦 Cuenta común</button>
+        <button onClick={()=>onChange("pagadoPor","yo")} style={btn(pagadoPor==="yo")}>👤 Yo (adelanté)</button>
+      </div>
+      {pagadoPor==="yo" && (
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+          <button onClick={()=>onChange("reparto","comun")} style={btn(reparto==="comun")}>La cuenta común me lo devuelve</button>
+          <button onClick={()=>onChange("reparto","medias")} style={btn(reparto==="medias")}>Lo pagamos a medias (50 %)</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DeudasCard({titulo, deudas, color, inputs, setInputs, onCobrar, cobrando}) {
+  if (!deudas.length) return null;
+  const total = deudas.reduce((a,m)=>a+pendienteAdelanto(m),0);
+  return (
+    <Card style={{borderColor:color}}>
+      <div style={{fontSize:12,color:C.muted,letterSpacing:1,marginBottom:4}}>{titulo.toUpperCase()}</div>
+      <div style={{fontSize:20,fontWeight:700,color,marginBottom:8}}>{fmt(total)}</div>
+      {deudas.map(m => {
+        const pend = pendienteAdelanto(m);
+        const cobrado = (m.adelanto?.cobros||[]).reduce((a,c)=>a+c.importe,0);
+        const val = inputs[m.id] !== undefined ? inputs[m.id] : pend.toFixed(2);
+        return (
+          <div key={m.id} style={{padding:"10px 0",borderTop:`1px solid ${C.border}`}}>
+            <div style={{display:"flex",justifyContent:"space-between",fontSize:13}}>
+              <span>{m.concepto||m.categoria} <span style={{color:C.muted,fontSize:11}}>· {m.fecha}</span></span>
+              <span style={{fontFamily:"'DM Mono',monospace",fontWeight:700}}>{fmt(pend)}</span>
+            </div>
+            <div style={{color:C.muted,fontSize:11,marginBottom:6}}>Cobrado {fmt(cobrado)} de {fmt(m.importe)}</div>
+            <div style={{display:"flex",gap:8}}>
+              <input inputMode="decimal" value={val} onChange={e=>setInputs(c=>Object.assign({},c,{[m.id]:e.target.value}))}
+                style={{flex:1,background:C.surface,border:`1px solid ${C.border}`,borderRadius:8,color:C.text,padding:"8px 10px",fontSize:14}}/>
+              <Btn small={true} variant="primary" disabled={cobrando===m.id} onClick={()=>onCobrar(m)}>{cobrando===m.id?"⏳":"Cobrado"}</Btn>
+            </div>
+          </div>
+        );
+      })}
+    </Card>
+  );
+}
+
 function PagoToggle({value, onChange}) {
   return (
     <div style={{display:"flex",flexDirection:"column",gap:6}}>
@@ -629,7 +679,7 @@ function App() {
 
   const importeRef = useRef(null);
 
-  const mkForm = (bl,ti) => ({fecha:today(),tipo:ti||"gasto",bloque:bl||"familiar",categoria:defCat(bl||"familiar",ti||"gasto"),concepto:"",importe:"",pago:data.pagoDefault||"tarjeta",notas:"",esRec:false,diaMes:"1"});
+  const mkForm = (bl,ti) => ({fecha:today(),tipo:ti||"gasto",bloque:bl||"familiar",categoria:defCat(bl||"familiar",ti||"gasto"),concepto:"",importe:"",pago:data.pagoDefault||"tarjeta",pagadoPor:"comun",reparto:"comun",notas:"",esRec:false,diaMes:"1"});
 
   const goToNuevo = () => {
     setForm(mkForm("familiar", "gasto")); // Reset form with defaults and current pagoDefault
@@ -648,6 +698,25 @@ function App() {
     if (t) { try { await driveSave(t,nd); notify("✓ Guardado"); } catch(e) { notify("⚠ Error Drive"); } }
     else notify("✓ Local");
   }, [notify]);
+
+  const [cobroInputs, setCobroInputs] = useState({});
+  const [cobrando, setCobrando] = useState(null);
+  const deudasComun = useMemo(() => (data.movimientos||[]).filter(m => !m.excluido && m.adelanto?.tipo==="comun" && pendienteAdelanto(m)>0.005).sort((a,b)=>a.fecha.localeCompare(b.fecha)), [data.movimientos]);
+  const deudasMedias = useMemo(() => (data.movimientos||[]).filter(m => !m.excluido && m.adelanto?.tipo==="medias" && pendienteAdelanto(m)>0.005).sort((a,b)=>a.fecha.localeCompare(b.fecha)), [data.movimientos]);
+
+  const registrarCobro = async (mov) => {
+    if (cobrando) return;
+    const pend = pendienteAdelanto(mov);
+    const raw = cobroInputs[mov.id];
+    const imp = toFloat(raw !== undefined ? raw : pend.toFixed(2));
+    if (!(imp > 0) || imp > pend + 0.005) { notify("Importe no válido"); return; }
+    setCobrando(mov.id);
+    const cobros = [...(mov.adelanto.cobros||[]), {id:Date.now(), fecha:today(), importe:Math.round(imp*100)/100}];
+    const movimientos = (data.movimientos||[]).map(m => m.id===mov.id ? Object.assign({}, m, {adelanto: Object.assign({}, m.adelanto, {cobros})}) : m);
+    await saveData(Object.assign({}, data, {movimientos}));
+    setCobroInputs(c => { const n = Object.assign({}, c); delete n[mov.id]; return n; });
+    setCobrando(null);
+  };
 
   const connect = useCallback(async (silent) => {
     try {
@@ -712,7 +781,10 @@ function App() {
     if (!form.categoria || !form.importe || saving) return;
     setSaving(true);
     const imp = toFloat(form.importe);
-    const mov = {id:Date.now(),fecha:form.fecha,tipo:form.tipo,bloque:form.bloque,categoria:form.categoria,concepto:form.concepto,importe:imp,pago:form.pago,notas:form.notas};
+    const esAdelanto = form.bloque==="familiar"&&form.tipo==="gasto"&&form.pagadoPor==="yo"&&!form.esRec;
+    const mov = esAdelanto && form.reparto==="medias"
+      ? {id:Date.now(),fecha:form.fecha,tipo:"gasto",bloque:"personal",categoria:"Gasto familiar",concepto:form.concepto,importe:Math.round(imp*50)/100,pago:form.pago,notas:(form.notas?form.notas+" · ":"")+`A medias (total ${imp} €)`,adelanto:{tipo:"medias",cobros:[]}}
+      : {id:Date.now(),fecha:form.fecha,tipo:form.tipo,bloque:form.bloque,categoria:form.categoria,concepto:form.concepto,importe:imp,pago:form.pago,notas:form.notas,...(esAdelanto&&{adelanto:{tipo:"comun",cobros:[]}})};
     let nd = Object.assign({}, data, {movimientos:[mov,...(data.movimientos||[])]});
     if (form.esRec) {
       // Only include pago if it's a familiar expense
@@ -989,6 +1061,7 @@ function App() {
 
         {tab==="familiar" && (
           <div style={{display:"flex",flexDirection:"column",gap:16}}>
+            <DeudasCard titulo="🧾 La cuenta común te debe" deudas={deudasComun} color={C.accent} inputs={cobroInputs} setInputs={setCobroInputs} onCobrar={registrarCobro} cobrando={cobrando}/>
             <Card style={{borderColor:C.accentDim}}>
               <div style={{fontSize:12,color:C.muted,letterSpacing:1,marginBottom:12}}>RESUMEN — {mesLabel}</div>
               <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12,textAlign:"center"}}>
@@ -1019,6 +1092,7 @@ function App() {
 
         {tab==="personal" && (
           <div style={{display:"flex",flexDirection:"column",gap:16}}>
+            <DeudasCard titulo="🧾 Silvia te debe" deudas={deudasMedias} color={C.personal} inputs={cobroInputs} setInputs={setCobroInputs} onCobrar={registrarCobro} cobrando={cobrando}/>
             <Card style={{borderColor:C.personalDim}}>
               <div style={{fontSize:12,color:C.muted,letterSpacing:1,marginBottom:12}}>RESUMEN — {mesLabel}</div>
               <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12,textAlign:"center"}}>
@@ -1137,6 +1211,7 @@ function App() {
                 <Field label="NOTAS (opcional)" value={form.notas} onChange={v=>setForm(f=>Object.assign({},f,{notas:v}))} placeholder="Contexto adicional..." multiline={true}/>
                 <Field label="FECHA" type="date" value={form.fecha} onChange={v=>setForm(f=>Object.assign({},f,{fecha:v}))}/>
                 {form.bloque==="familiar"&&form.tipo==="gasto"&&<PagoToggle value={form.pago} onChange={v=>setForm(f=>Object.assign({},f,{pago:v}))}/>}
+                {form.bloque==="familiar"&&form.tipo==="gasto"&&!form.esRec&&<AdelantoField pagadoPor={form.pagadoPor} reparto={form.reparto} onChange={(k,v)=>setForm(f=>Object.assign({},f,{[k]:v}))}/>}
                 <SwitchField label="🔁 Pago recurrente" sub="Aparecera cada mes para confirmar" checked={form.esRec} onChange={v=>setForm(f=>Object.assign({},f,{esRec:v}))}/>
                 {form.esRec&&<Field label="DIA DEL MES" type="number" value={form.diaMes} onChange={v=>setForm(f=>Object.assign({},f,{diaMes:v}))} placeholder="1-31"/>}
               </div>
@@ -1275,6 +1350,7 @@ function App() {
             <Field label="NOTAS" value={editMov.notas||""} onChange={v=>setEditMov(m=>Object.assign({},m,{notas:v}))} placeholder="Notas..." multiline={true}/>
             <Field label="FECHA" type="date" value={editMov.fecha} onChange={v=>setEditMov(m=>Object.assign({},m,{fecha:v}))}/>
             {editMov.bloque==="familiar"&&editMov.tipo==="gasto"&&<PagoToggle value={editMov.pago||"tarjeta"} onChange={v=>setEditMov(m=>Object.assign({},m,{pago:v}))}/>}
+            {editMov.adelanto && <div style={{fontSize:12,color:C.muted,marginBottom:12}}>Adelanto: {editMov.adelanto.tipo==="medias"?"pagado a medias (fuera de la cuenta común)":"la cuenta común te lo devuelve"}. Para cambiarlo, bórralo y vuelve a crearlo.</div>}
             <SwitchField label="🚫 Excluir" sub="No contar en totales (ej: pagos entre familia)" checked={editMov.excluido||false} onChange={v=>setEditMov(m=>Object.assign({},m,{excluido:v||false}))}/>
           </div>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginTop:20}}>
